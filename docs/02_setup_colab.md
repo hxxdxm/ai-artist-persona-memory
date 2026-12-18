@@ -1,14 +1,14 @@
 # 개발환경 구축 가이드: Colab + Hugging Face + GitHub
 
-Dec 17, 2026 · @하민
+2026-12-17
 
 ## 전체 그림과 준비물
 
-코드는 GitHub에 저장하고, 모델은 Colab 무료 T4 GPU에서 돌리고, 모델 파일은 Hugging Face에서 받는다. 내 PC(Windows)에는 브라우저만 있으면 되고 파이썬을 설치하지 않아도 된다. 이 가이드의 목표는 Kanana와 Qwen3.5에 사루 프롬프트를 넣고 같은 질문 5개에 답하게 해서, 하민이 모델을 고를 수 있게 하는 것이다.
+코드는 GitHub에 저장하고, 모델은 Colab 무료 T4 GPU에서 돌리고, 모델 파일은 Hugging Face에서 받는다. 내 PC(Windows)에는 브라우저만 있으면 되고 파이썬을 설치하지 않아도 된다. 이 가이드의 목표는 Kanana와 Qwen3.5에 사루 프롬프트를 넣고 같은 질문 5개에 답하게 해서, 모델을 고를 수 있게 하는 것이다.
 
 준비할 계정 세 개:
 
-- GitHub 계정 (이미 있음: hxxdxm)
+- GitHub 계정
 - Google 계정 (Colab, Google Drive)
 - Hugging Face 계정 (huggingface.co에서 무료 가입)
 
@@ -32,7 +32,7 @@ saru-memory-experiment/
 
 1. github.com 오른쪽 위 `+` → **New repository**
 2. 이름 `saru-memory-experiment`, Public 선택(포트폴리오용), **Add a README file** 체크 → Create
-3. 저장소 화면에서 **Add file → Create new file**로 `prompts/system_prompt_A.txt`를 만들고, Claude가 만든 파일 내용을 붙여 넣고 Commit. `configs/persona_rules.json`도 같은 방법으로 올린다. 파일 이름에 `/`를 쓰면 폴더가 자동으로 생긴다.
+3. 저장소 화면에서 **Add file → Create new file**로 `prompts/system_prompt_A.txt`를 만들고, 준비한 파일 내용을 붙여 넣고 Commit. `configs/persona_rules.json`도 같은 방법으로 올린다. 파일 이름에 `/`를 쓰면 폴더가 자동으로 생긴다.
 
 ## 2단계: Colab 노트북과 GPU 켜기
 
@@ -81,7 +81,7 @@ print("GPU", torch.cuda.get_device_name(0))
 import requests, torch, json
 
 # 1) 사루 프롬프트: GitHub에 올린 파일을 그대로 읽는다 (저장소가 Public일 때)
-PROMPT_URL = "https://raw.githubusercontent.com/hxxdxm/saru-memory-experiment/main/prompts/system_prompt_A.txt"
+PROMPT_URL = "https://raw.githubusercontent.com/<GitHub 아이디>/ai-artist-persona-memory/main/prompts/system_prompt_A.txt"
 SYSTEM_PROMPT = requests.get(PROMPT_URL).text
 print(SYSTEM_PROMPT[:200])   # 앞부분이 제대로 보이는지 확인
 
@@ -140,13 +140,13 @@ for q in SMOKE_QUESTIONS:
     print("Q:", q, "\nA:", a, "\n" + "-" * 40)
 ```
 
-코드 읽는 법: `apply_chat_template`은 대화 목록을 모델이 학습한 형식의 문자열로 바꿔 준다. 모델마다 형식이 달라서 직접 문자열을 만들지 않고 이 함수를 쓴다. 중간의 `print`는 "테스트"라는 시스템 문장이 출력에 보이는지 확인하는 용도다. 안 보이면 이 모델은 system 역할을 무시하는 것이니 Claude에게 알려 준다.
+코드 읽는 법: `apply_chat_template`은 대화 목록을 모델이 학습한 형식의 문자열로 바꿔 준다. 모델마다 형식이 달라서 직접 문자열을 만들지 않고 이 함수를 쓴다. 중간의 `print`는 "테스트"라는 시스템 문장이 출력에 보이는지 확인하는 용도다. 안 보이면 이 모델은 system 역할을 무시하는 것이니 다른 방식으로 프롬프트를 넣어야 한다.
 
 결과를 다 읽었으면 GPU 메모리를 비우기 위해 **런타임 → 세션 다시 시작**을 누른다. 그다음 4단계(설치 제외)와 5단계 셀을 다시 실행한다.
 
 ## 6단계-2: Qwen3.5 4B 테스트
 
-Qwen3.5는 이미지도 받는 모델이라 불러오는 클래스가 다르다. 아래는 공식 모델 카드의 예시를 텍스트 대화에 맞게 고친 것이라, 첫 실행에서 오류가 나면 메시지를 Claude에게 보내 준다.
+Qwen3.5는 이미지도 받는 모델이라 불러오는 클래스가 다르다. 아래는 공식 모델 카드의 예시를 텍스트 대화에 맞게 고친 것이라, 첫 실행에서 오류가 날 수 있다.
 
 ```python
 from transformers import AutoProcessor, AutoModelForMultimodalLM
@@ -178,7 +178,7 @@ for q in SMOKE_QUESTIONS:
     print("Q:", q, "\nA:", a, "\n" + "-" * 40)
 ```
 
-답변 앞에 `<think>` 같은 생각 과정이 보이면 `enable_thinking=False`가 적용되지 않은 것이다. 그 경우도 Claude에게 출력을 보내 준다.
+답변 앞에 `<think>` 같은 생각 과정이 보이면 `enable_thinking=False`가 적용되지 않은 것이다. 템플릿 인자를 다시 확인한다.
 
 두 모델 결과를 비교할 때 볼 것: 해요체 유지, "나나"와 "사루" 사용, 첫 인사 "나나, 좋은 아침!", 3번 질문에서 공감 먼저, 4번에서 일정을 지어내지 않음, 5번에서 반말로 바꾸지 않음.
 
@@ -209,7 +209,7 @@ files.download(fname)   # 내 PC로 내려받기
 
 `import transformers`가 없다는 오류가 나면 위에 `import transformers`를 한 줄 추가한다. 내려받은 두 JSON 파일은 GitHub 저장소의 `results/` 폴더에 **Add file → Upload files**로 올린다. 노트북도 Colab 메뉴 **파일 → GitHub에 사본 저장**으로 `notebooks/` 폴더에 저장할 수 있다.
 
-이 JSON 두 개를 Claude에게 보여 주면 말투 규칙별로 정리하는 걸 도울 수 있다. 어느 모델로 갈지는 하민이 결과를 읽고 정한다.
+두 JSON을 말투 규칙별로 비교해서 모델을 정한다.
 
 ## 자주 나는 오류와 해결법
 
@@ -218,6 +218,6 @@ files.download(fname)   # 내 PC로 내려받기
 | `CUDA out of memory` | 이전 모델이 GPU에 남아 있음 | 런타임 → 세션 다시 시작 후 해당 모델만 다시 실행 |
 | `Cannot connect to GPU backend` | 무료 GPU 사용량 한도 | 몇 시간 뒤 다시 시도. 그동안 코드는 CPU 런타임에서 읽기만 가능 |
 | `KeyError` 또는 `does not recognize this architecture` | transformers 버전이 낮음 | 4단계 설치를 다시 실행하고 세션 다시 시작 |
-| 답이 `!!!!`나 깨진 글자로 나옴 | fp16에서 숫자가 넘침 (bf16로 학습된 모델에서 가끔 발생) | 출력을 Claude에게 보내기. 4bit 양자화 등 대안을 같이 정한다 |
+| 답이 `!!!!`나 깨진 글자로 나옴 | fp16에서 숫자가 넘침 (bf16로 학습된 모델에서 가끔 발생) | bf16 지원 GPU를 쓰거나 4bit 양자화 등 대안을 검토한다 |
 | `404` 또는 프롬프트 대신 HTML이 출력됨 | GitHub 주소가 틀렸거나 저장소가 Private | `PROMPT_URL`을 브라우저에서 열어 확인하거나 파일을 직접 업로드 |
 | 다운로드가 매우 느림 | 모델 파일이 수 GB | 처음 한 번만 오래 걸린다. 세션이 바뀌면 다시 받는다 |
