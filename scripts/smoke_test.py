@@ -1,7 +1,8 @@
 """사루 페르소나로 모델을 짧게 테스트하는 스크립트 (모델 고르기용).
 
 사용법 (저장소 폴더에서):
-    python smoke_test.py kakaocorp/kanana-2-3b-instruct
+    python scripts/smoke_test.py kakaocorp/kanana-2-3b-instruct
+    python scripts/smoke_test.py Qwen/Qwen3.5-4B
 결과는 results/smoke_<모델이름>.json 에 저장된다.
 """
 import json
@@ -12,6 +13,9 @@ import torch
 import transformers
 from huggingface_hub import HfApi
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+# Qwen3.5는 이미지도 받는 멀티모달 모델이라 불러오는 클래스와 입력 형식이 다르다
+IS_QWEN35 = False
 
 # ---- 실험 조건: 두 모델에 똑같이 쓴다 ----
 MODEL_ID = sys.argv[1] if len(sys.argv) > 1 else "kakaocorp/kanana-2-3b-instruct"
@@ -32,24 +36,48 @@ SMOKE_QUESTIONS = [
 SYSTEM_PROMPT = PROMPT_PATH.read_text(encoding="utf-8")
 
 # ---- 모델 불러오기 ----
-tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
-model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=DTYPE, device_map="auto")
+IS_QWEN35 = "Qwen3.5" in MODEL_ID
+if IS_QWEN35:
+    from transformers import AutoModelForMultimodalLM, AutoProcessor
+    tokenizer = AutoProcessor.from_pretrained(MODEL_ID)  # processor도 apply_chat_template/decode를 가진다
+    model = AutoModelForMultimodalLM.from_pretrained(MODEL_ID, dtype=DTYPE, device_map="auto")
+else:
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=DTYPE, device_map="auto")
 print("device:", model.device, "| GPU 메모리:", round(torch.cuda.memory_allocated() / 1e9, 1), "GB")
 
+def build_messages(system: str, user: str):
+    if IS_QWEN35:  # 멀티모달 형식: content가 [{"type": "text", ...}] 목록
+        return [
+            {"role": "system", "content": [{"type": "text", "text": system}]},
+            {"role": "user", "content": [{"type": "text", "text": user}]},
+        ]
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+# Qwen3.5는 생각(thinking) 모드가 기본으로 켜져 있어서 끈다
+TEMPLATE_KWARGS = {"enable_thinking": False} if IS_QWEN35 else {}
+
+def render_prompt(messages) -> str:
+    """대화 목록을 모델 형식의 문자열로 만든다."""
+    prompt = tokenizer.apply_chat_template(
+        messages, tokenize=False, add_generation_prompt=True, **TEMPLATE_KWARGS)
+    # enable_thinking=False가 템플릿에 적용되지 않으면 프롬프트가 '<think>'로 열린 채 끝난다.
+    # 그 경우 빈 생각 블록을 직접 닫아서 모델이 바로 답변을 쓰게 한다.
+    if IS_QWEN35 and prompt.rstrip().endswith("<think>"):
+        prompt = prompt.rstrip() + "\n\n</think>\n\n"
+    return prompt
+
+
 # 시스템 프롬프트가 실제로 들어가는지 확인 (출력에 '테스트'가 보여야 함)
-print(tokenizer.apply_chat_template(
-    [{"role": "system", "content": "테스트"}, {"role": "user", "content": "안녕"}],
-    tokenize=False, add_generation_prompt=True))
+# Qwen3.5는 끝이 '<think>' 다음 빈 줄과 '</think>'로 닫혀 있어야 thinking이 꺼진 것
+print(render_prompt(build_messages("테스트", "안녕")))
 
 
 def ask(question: str) -> str:
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": question},
-    ]
-    inputs = tokenizer.apply_chat_template(
-        messages, add_generation_prompt=True, return_dict=True, return_tensors="pt"
-    ).to(model.device)
+    prompt = render_prompt(build_messages(SYSTEM_PROMPT, question))
+    # 템플릿이 이미 특수 토큰을 넣었으므로 add_special_tokens=False
+    inputs = tokenizer(text=prompt, return_tensors="pt", add_special_tokens=False).to(model.device)
     torch.manual_seed(SEED)
     output = model.generate(**inputs, **GEN_KWARGS)
     new_tokens = output[0][inputs["input_ids"].shape[1]:]  # 새로 만든 부분만
